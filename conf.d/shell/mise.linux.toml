@@ -1,0 +1,57 @@
+# The shells on every Linux machine: zsh (the login shell, with oh-my-zsh)
+# and bash, each with mise activated.
+
+[bootstrap.packages]
+"apt:zsh" = "latest"
+"dnf:util-linux" = "latest" # chsh
+"dnf:zsh" = "latest"
+
+# ~/.zshrc is a whole file below, so mise leaves its activation out of it
+# (the file runs `mise activate` itself) and only adds shims to ~/.zprofile.
+# bash_profile stays off: creating ~/.bash_profile would stop bash reading
+# ~/.profile, which on Ubuntu is what sources ~/.bashrc.
+[bootstrap.mise_shell_activate]
+zsh = true
+bashrc = true
+bash_profile = false
+
+[bootstrap.user]
+login_shell = "zsh"
+
+# chsh asks for the account's password, which unattended runs (containers,
+# cloud VMs, a new WSL distro) can't answer. When sudo needs no password,
+# switch the shell here first, so [bootstrap.user] finds nothing to do.
+[bootstrap.hooks.pre-user]
+description = "Switch the login shell to zsh with sudo, when sudo needs no password"
+run = '''
+zsh_path=$(command -v zsh) || exit 0
+user=$(id -un)
+if [ "$(getent passwd "$user" | cut -d: -f7)" != "$zsh_path" ] && sudo -n true 2>/dev/null; then
+  grep -qx "$zsh_path" /etc/shells || echo "$zsh_path" | sudo -n tee -a /etc/shells >/dev/null
+  sudo -n usermod -s "$zsh_path" "$user"
+fi
+'''
+
+# oh-my-zsh, kept up to date by `mise bootstrap --update`. A theme or plugin
+# that oh-my-zsh doesn't ship is another checkout, under ~/.local/share/
+# zsh-custom/themes/ or plugins/.
+[bootstrap.repos]
+"~/.local/share/oh-my-zsh" = { url = "https://github.com/ohmyzsh/ohmyzsh.git", ref = "master", depth = 1 }
+
+[dotfiles]
+# mise.run installs mise in ~/.local/bin, and each shell's activation calls
+# it by name, so each shell puts that folder on PATH first.
+"~/.zshenv/local-bin" = { line = 'typeset -U path PATH; path=("$HOME/.local/bin" $path)' }
+"~/.bashrc/local-bin" = { line = 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac', position = "prepend" }
+
+"~/.zshrc" = { source = "zshrc", mode = "copy" }
+"~/.config/zsh/pre.d/zstyles.zsh" = { source = "zstyles.zsh", mode = "copy" }
+"~/.config/zsh/conf.d/aliases.zsh" = { source = "aliases.zsh", mode = "copy" }
+
+"~/.bashrc/workstation" = { block = '''
+for f in ~/.config/bash/conf.d/*.sh; do
+  [ -r "$f" ] && . "$f"
+done
+[ -r ~/secrets.sh ] && . ~/secrets.sh
+''' }
+"~/.config/bash/conf.d/aliases.sh" = { source = "aliases.sh", mode = "copy" }

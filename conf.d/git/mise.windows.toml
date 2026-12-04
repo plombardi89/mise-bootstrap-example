@@ -1,0 +1,5 @@
+# Git for Windows on every Windows host. It includes Git Credential
+# Manager, which the host's WSL distros use too (mise.wsl-guest.toml).
+
+[bootstrap.packages]
+"winget:Git.Git" = "latest"

@@ -1,0 +1,28 @@
+# Development tools: a language, a few CLIs and a Python tool, all locked.
+# These are examples: replace them with the tools you use.
+
+[tools]
+# The lock (mise.devtools.lock, at the root) records the exact version every
+# machine installs, and the weekly bump moves it within each request. A
+# language follows its line, as a project would ask for it; every other tool
+# follows its newest release.
+#
+# Node.js: the 24 line, its long-term-support release. Moving to the next
+# line is a deliberate edit here, then `mise -C dev run lock`.
+node = "24"
+ripgrep = "latest"
+fd = "latest"
+uv = "latest"
+# A Python tool has its own interpreter, which mise installs privately for it
+# and records in the lock, so it's not on the shell's PATH. The system's
+# python3 comes from the distro (conf.d/base/).
+"pypi:codespell" = { version = "latest", python = "3.15" }
+
+# Packages from the distro, listed under both package managers; mise skips
+# the one a machine doesn't have. A package can have a different name on
+# each: ShellCheck on Fedora.
+[bootstrap.packages]
+"apt:make" = "latest"
+"apt:shellcheck" = "latest"
+"dnf:make" = "latest"
+"dnf:ShellCheck" = "latest"

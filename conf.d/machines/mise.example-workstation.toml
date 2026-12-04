@@ -1,0 +1,16 @@
+# example-workstation's own feature: what only this machine gets, on top of
+# its role, windows-dev. Replace it with your own machine's, or delete it if
+# your machine needs nothing of its own.
+
+[vars]
+# The desktop, which conf.d/windows-desktop/desktop.ps1 sets. Each setting is
+# optional: what a machine doesn't set, the bootstrap leaves as it is.
+desktop_theme = "dark"                  # light or dark
+desktop_taskbar_position = "bottom"     # the screen edge: bottom, top, left or right
+desktop_taskbar_alignment = "left"      # Start and the icons: center or left
+desktop_background = "#1e3a5f"          # a solid color...
+# desktop_wallpaper = "machines/example-workstation/desktop.jpg"  # ...or an image under conf.d/
+
+# The WSL distro's Linux user, if it shouldn't be your Windows user name
+# (see conf.d/wsl-host/mise.wsl-host.toml).
+# wsl_user = "jdoe"

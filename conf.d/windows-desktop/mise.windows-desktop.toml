@@ -1,0 +1,16 @@
+# A Windows desktop's own apps: WSL itself, Windows Terminal and VS Code.
+# These are examples: add the apps you use, by their WinGet IDs
+# (`winget search <name>`). Windows Server 2025, which CI runs on, comes
+# with Windows Terminal and WSL, so the CI test hosts don't take this
+# feature.
+#
+# mise installs packages before it runs the host's bootstrap task, so on a
+# new machine WSL is installed before the task creates any distro. If WSL
+# needs a reboot first, the wsl-distro task says so, and the next
+# `mise bootstrap` carries on. Windows 11 already has Windows Terminal, so
+# its entry only makes sure of it.
+
+[bootstrap.packages]
+"winget:Microsoft.WSL" = "latest"
+"winget:Microsoft.WindowsTerminal" = "latest"
+"winget:Microsoft.VisualStudioCode" = "latest"

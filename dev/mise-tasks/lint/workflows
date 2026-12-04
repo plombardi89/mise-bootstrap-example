@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Check the GitHub workflows with jactionlint, including shellcheck on their run: steps"
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+# jactionlint, the maintained fork of actionlint, with the profile and runner
+# labels in .github/jactionlint.yaml.
+jactionlint

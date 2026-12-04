@@ -1,0 +1,6 @@
+* text=auto eol=lf
+# Images, such as the machines' wallpapers: never touch their bytes.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.bmp binary

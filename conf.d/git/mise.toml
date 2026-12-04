@@ -1,0 +1,10 @@
+# Git on every machine: your identity. The other files in this folder add
+# Git itself for each platform, the GitHub CLI's sign-in on Linux, and Git
+# Credential Manager inside WSL.
+#
+# Make it yours: uncomment these, with your own name and email, so every
+# machine commits as you. Until you do, Git uses whatever each machine has.
+#
+# [bootstrap.settings.git.user]
+# name = "Your Name"
+# email = "you@example.com"

@@ -1,0 +1,53 @@
+# Which machine loads what. A machine adopts this repo with
+#
+#   mise -E <set> bootstrap --adopt <owner>/<repo> --save-env
+#
+# which saves the set's name in miserc.local.toml. Each machine has a set
+# named after it; a new machine can start with its role's set instead.
+#
+# A set lists the features it loads, in order; a later one wins when two set
+# the same key. A feature is a mise config environment: conf.d/<topic>/
+# mise.<feature>.toml loads only on machines whose set includes <feature>
+# (env_conf_d), so one feature can have files in several topics. In each
+# folder, mise.toml loads on every machine, and mise.linux.toml or
+# mise.windows.toml only on that platform (auto_env).
+#
+# A machine's features are active in every folder on it, so a project's own
+# mise.<feature>.toml would load too. Features are named after their subject,
+# as mise's own docs do, and never like a project's environments (dev, test,
+# ci, ...): the sets lint refuses those names.
+#
+# A Windows host's set has a feature whose name starts with wsl-host: that's
+# how the machine set check, and the lock and bump tasks, tell Windows sets
+# from Linux ones.
+auto_env = true
+env_conf_d = true
+
+[env_sets]
+# Roles: what a kind of machine loads. A new machine can start with one, and
+# a Windows host's wsl-distro task creates its distros with wsl-dev. Their
+# names start with linux-, wsl- or windows-.
+#
+# A Linux machine: a laptop, a desktop, a VM or a server.
+linux-dev = ["devtools"]
+# A WSL distro.
+wsl-dev = ["devtools", "wsl-guest"]
+# A Windows host with an Ubuntu WSL distro.
+windows-dev = ["windows-desktop", "wsl-host"]
+
+# Machines, by name. Each is its role's features, in the same order, then,
+# for a machine with something of its own, a feature with the machine's own
+# name (conf.d/machines/mise.<machine>.toml). The sets lint checks this, so a
+# change to a role is made to its machines too.
+#
+# Two examples. Replace them with your own machines.
+# linux-dev: a Linux laptop with an extra package and a shell snippet.
+example-laptop = ["devtools", "example-laptop"]
+# windows-dev: a Windows workstation with its own desktop settings.
+example-workstation = ["windows-desktop", "wsl-host", "example-workstation"]
+
+# Test machines, used by the tests under dev/.
+test-linux = ["devtools", "test-machine"]
+test-wsl-guest = ["wsl-guest", "test-machine"]
+test-windows-ubuntu = ["wsl-host-test-ubuntu"]
+test-win11 = ["windows-desktop", "wsl-host-test-win11"]

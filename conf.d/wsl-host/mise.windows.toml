@@ -1,0 +1,24 @@
+# The wsl-distro task, which creates a WSL distro and gives it its first mise
+# bootstrap, the one job mise can't do itself, and on later bootstraps updates
+# it. Only Windows hosts load this file. The wsl-host feature
+# (mise.wsl-host.toml, beside this file) runs it from [tasks.bootstrap], once
+# per distro, in order.
+
+[tasks.wsl-distro]
+description = "Create a WSL distro and give it its first mise bootstrap, or update one it set up"
+# One run at a time on this machine, so two runs can't set up the same
+# distro at once; the second waits, then finds it already set up.
+lock = "mise-config-wsl-distro"
+usage = '''
+arg "<name>" help="The distro's name"
+flag "--image <image>" help="The image to create it from, as `wsl --list --online` names it"
+flag "--user <user>" help="The Linux user to create, with UID 1000"
+flag "--machine <machine>" help="The machine set in miserc.toml that the distro bootstraps with"
+flag "--config-url <url>" help="The config repo the distro adopts; this host's own checkout and branch by default, which needs no sign-in"
+flag "--default" help="Make it WSL's default distro"
+'''
+# config_root is the home folder for global tasks, so the script is found
+# through mise_config_dir. The script reads its arguments from the usage_*
+# variables mise sets, and is given mise's own path, since mise doesn't put
+# itself on a task's PATH.
+run_windows = 'powershell -NoProfile -ExecutionPolicy Bypass -File "{{ mise_config_dir }}\conf.d\wsl-host\wsl-distro.ps1" -MiseBin "{{ mise_bin }}"'

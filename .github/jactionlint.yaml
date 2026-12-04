@@ -1,0 +1,13 @@
+# Configuration for jactionlint (mise -C dev run lint:workflows, and the
+# weekly bump's jactionlint update).
+
+# actionlint's checks, plus the security and policy rules worth failing a
+# build on.
+profile: default
+
+# How the weekly bump moves the actions the workflows use: to each one's
+# newest release that is at least a week old, the delay mise itself waits for
+# (config.toml), pinned to the release's commit, with its version in a comment.
+update:
+  cooldown-days: 7
+  freeze: true

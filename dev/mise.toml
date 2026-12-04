@@ -1,0 +1,67 @@
+# Tools and tasks for working on this repo. Machines that adopt the repo as
+# ~/.config/mise never load this file: it's a project config, read only
+# when mise runs in dev/ (for example `mise -C dev run lint`).
+
+[tools]
+# The lock (dev/mise.lock) records the exact versions; the weekly bump moves
+# them.
+jactionlint = "latest"
+powershell = "latest"
+shellcheck = "latest"
+shfmt = "latest"
+# `mise lock` needs uv to record the dependency graphs of pypi: tools.
+uv = "latest"
+yq = "latest"
+
+[settings]
+# Install exactly what dev/mise.lock records. After adding a tool here,
+# regenerate it with `MISE_LOCKED=0 mise run lock`.
+locked = true
+
+[env]
+# PowerShell crashes at startup on systems without the ICU library unless
+# .NET runs in invariant-culture mode, which the linters and tests don't need.
+DOTNET_SYSTEM_GLOBALIZATION_INVARIANT = "1"
+POWERSHELL_TELEMETRY_OPTOUT = "1"
+
+[tasks.lint]
+description = "Run every linter and check, and the PowerShell tests"
+depends = ["lint:shell", "lint:workflows", "lint:powershell", "lint:guard", "pins", "sets"]
+
+[tasks."lint:guard"]
+description = "Test the machine set check, with mise bootstrap --dry-run"
+run = "linux/guard-test.sh"
+
+# The Linux tests, each in fresh podman containers of its own, so mise runs
+# them in parallel, up to its jobs setting (8 by default). CI runs
+# test:distro for each release in its matrix, and the Makefile's targets
+# run these too.
+[tasks."test:linux"]
+description = "Run every Linux test on the releases CI tests: Fedora 45 and Ubuntu 26.04"
+depends = ["test:distro fedora-45", "test:distro ubuntu-26.04"]
+
+[tasks."test:distro"]
+description = "Run every Linux test on one distro, such as fedora-45"
+usage = 'arg "<distro>" help="fedora-<release> or ubuntu-<release>"'
+# A new WSL distro is tested in the newest image WSL offers for the family,
+# which is what a Windows host should create its distros from.
+depends = [
+	"test:machine {{ usage.distro }}",
+	"test:guest-root {{ usage.distro }}",
+	'test:wsl-guest {% if "fedora" in usage.distro %}FedoraLinux-45{% else %}Ubuntu-26.04{% endif %}',
+]
+
+[tasks."test:machine"]
+description = "Set up a fresh machine with test-linux, check it, then update it to a new commit"
+usage = 'arg "<distro>" help="fedora-<release> or ubuntu-<release>"'
+run = 'linux/run.sh "$usage_distro" test-linux'
+
+[tasks."test:guest-root"]
+description = "Test the WSL guest's root script"
+usage = 'arg "<distro>" help="fedora-<release> or ubuntu-<release>"'
+run = 'linux/guest-root-test.sh "$usage_distro"'
+
+[tasks."test:wsl-guest"]
+description = "Test a new WSL distro's first setup and its update, in the image WSL installs"
+usage = 'arg "<image>" help="A name from wsl --list --online, such as Ubuntu-26.04"'
+run = 'linux/wsl-guest-test.sh "$usage_image"'

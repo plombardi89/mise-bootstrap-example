@@ -1,0 +1,18 @@
+# Settings for a WSL distro: systemd, and the distro's default user. The
+# wsl-distro task writes these when it creates a distro; declaring them here
+# keeps them right afterwards. WSL reads the file when the distro starts, so
+# a change takes effect after `wsl --terminate <distro>`. Git's side of WSL
+# is in conf.d/git/mise.wsl-guest.toml.
+
+[bootstrap.files."/etc/wsl.conf"]
+template = true
+owner = "root"
+group = "root"
+mode = "0644"
+content = """
+[boot]
+systemd=true
+
+[user]
+default={{ bootstrap.host.user }}
+"""

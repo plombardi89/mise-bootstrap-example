@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+#MISE description="Move every lock to its tools' newest releases, and the workflows' actions to theirs"
+set -euo pipefail
+here=$(dirname "$0")
+root=$(git -C "$here" rev-parse --show-toplevel)
+
+# The same isolation as the lock task: only this working copy changes, never
+# the machine's own ~/.config/mise, nor the project this was started from.
+work=$(mktemp -d)
+empty=$(mktemp -d)
+trap 'rm -rf "$work" "$empty"' EXIT
+cd "$work"
+unset MISE_ENV
+export MISE_CEILING_PATHS="$work"
+export MISE_AUTO_ENV=false
+# The new versions aren't in the locks yet.
+export MISE_LOCKED=0
+
+# The config asks for "latest", or for a language its line (go = "1.27",
+# java = "temurin-25"), so --bump moves each tool to its newest release
+# within what it asks for, and each Python tool's interpreter to the newest
+# patch of its minor version. A language's next line is a deliberate edit.
+miserc="$root/miserc.toml"
+mapfile -t sets < <(yq -p toml -o tsv '.env_sets | keys | .[]' "$miserc")
+for set in "${sets[@]}"; do
+	# Read whole, so a failed read stops the task. grep -q at the end of a pipe
+	# can exit at its match while yq is still writing, which pipefail would
+	# turn into a Linux set.
+	envs=$(yq -p toml -o tsv ".env_sets[\"$set\"][]" "$miserc")
+	if grep -q '^wsl-host' <<<"$envs"; then
+		echo "Bumping Windows host set $set"
+		MISE_CONFIG_DIR="$root" mise -E "windows,$set" lock --global --platform windows-x64 --bump
+	else
+		echo "Bumping Linux set $set"
+		MISE_CONFIG_DIR="$root" mise -E "linux,$set" lock --global --platform linux-x64,linux-arm64 --bump
+	fi
+done
+
+echo "Bumping the dev tools"
+MISE_CONFIG_DIR="$empty" mise -C "$root/dev" lock --platform linux-x64,linux-arm64,windows-x64 --bump
+
+# The workflows' actions, to each one's newest release at least a week old,
+# pinned to its commit (.github/jactionlint.yaml). jactionlint reads releases
+# from GitHub, with GITHUB_TOKEN when it's set.
+echo "Updating the workflows' actions"
+cd "$root"
+jactionlint update --apply

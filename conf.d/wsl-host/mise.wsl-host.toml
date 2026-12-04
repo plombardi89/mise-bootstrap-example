@@ -1,0 +1,23 @@
+# A Windows workstation that hosts an Ubuntu WSL distro, ubuntu-dev, which
+# sets itself up as a wsl-dev machine. Windows Terminal opens it by default.
+# A host with something of its own adds its own feature, named after it, as
+# conf.d/machines/mise.example-workstation.toml does.
+
+[vars]
+# The distro's Linux user: your Windows user name in lowercase, with dots
+# and spaces turned into underscores. To use another, set wsl_user in your
+# machine's own feature, which comes later in its set and wins.
+wsl_user = '{{ get_env(name="USERNAME", default="") | lower | replace(from=".", to="_") | replace(from=" ", to="_") }}'
+
+[dotfiles]
+"~/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json/default-profile" = { source = "terminal.jsonc", merge = true, format = "jsonc" }
+
+# The host's distros, set up in this order. Each step's arguments are the
+# distro's name, an image from `wsl --list --online`, the Linux user, the
+# machine set the distro uses, and, with --default, that it becomes WSL's
+# default distro.
+[tasks.bootstrap]
+description = "Create and set up this host's WSL distro"
+run = [
+	{ task = "wsl-distro", args = ["ubuntu-dev", "--image", "Ubuntu-26.04", "--user", "{{ vars.wsl_user }}", "--machine", "wsl-dev", "--default"] },
+]

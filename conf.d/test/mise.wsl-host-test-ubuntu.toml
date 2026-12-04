@@ -1,0 +1,22 @@
+# The CI test host for the Ubuntu-26.04 image (dev/windows/run.ps1).
+# test-existing is a distro the test registers itself, which the task must
+# leave alone; test-distro is the one it creates.
+
+[dotfiles]
+"~/.wslconfig/host" = { source = "test.wslconfig", merge = true, format = "ini" }
+"~/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json/default-profile" = { source = "terminal.jsonc", merge = true, format = "jsonc" }
+
+# The desktop settings desktop.ps1 sets, which run.ps1 checks. Its commit B
+# turns the theme light, and swaps the wallpaper for a solid color.
+[vars]
+desktop_theme = "dark"
+desktop_taskbar_position = "top"
+desktop_taskbar_alignment = "left"
+desktop_wallpaper = "test/desktop.png"
+
+[tasks.bootstrap]
+description = "Create and set up the test host's WSL distros"
+run = [
+	{ task = "wsl-distro", args = ["test-existing", "--image", "Ubuntu-26.04", "--user", "tester", "--machine", "test-wsl-guest"] },
+	{ task = "wsl-distro", args = ["test-distro", "--image", "Ubuntu-26.04", "--user", "tester", "--machine", "test-wsl-guest", "--default"] },
+]

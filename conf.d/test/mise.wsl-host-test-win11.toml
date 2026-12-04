@@ -1,0 +1,20 @@
+# The Windows 11 checklist's host: a clean Windows 11 machine, set up by
+# hand to check what CI's Windows Server runners can't, such as installing
+# WSL and the desktop apps. It also sets Windows Terminal's default profile.
+
+[dotfiles]
+"~/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json/default-profile" = { source = "terminal.jsonc", merge = true, format = "jsonc" }
+
+# Desktop settings, for the checklist to see on a real Windows 11 desktop:
+# CI's Windows Server can't show a taskbar on another edge.
+[vars]
+desktop_theme = "dark"
+desktop_taskbar_position = "left"
+desktop_taskbar_alignment = "center"
+desktop_background = "#3b3a75"
+
+[tasks.bootstrap]
+description = "Create and set up the test host's WSL distro"
+run = [
+	{ task = "wsl-distro", args = ["test-distro", "--image", "Ubuntu-26.04", "--user", "tester", "--machine", "test-wsl-guest", "--default"] },
+]

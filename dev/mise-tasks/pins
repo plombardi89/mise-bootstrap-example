@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+#MISE description="Check that every tool asks for a line or its newest release, not an exact version, and that each Python tool names its interpreter"
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+# The locks pin every tool, so the config holds what mise calls a fuzzy
+# request: a language's line, such as go = "1.27" or java = "temurin-25", and
+# "latest" for everything else. The weekly bump moves the locks within each
+# request; an exact version would never move. A version's shape can't tell
+# an exact version from a prefix (protoc's 36.2 is exact, Go's 1.27 is a
+# prefix), so each request is compared with the version its lock records.
+# Each Python tool (pypi: backend) names its own interpreter with the python
+# option, a minor version such as 3.14 (docs/design.md, "Versions and
+# updates").
+status=0
+fail() {
+	echo "$1" >&2
+	status=1
+}
+
+# The lock a config file's tools are recorded in: conf.d/devtools/mise.devtools.toml
+# locks into mise.devtools.lock, at the root.
+lock_for() {
+	case $1 in
+	config.toml | conf.d/*/mise.toml) echo mise.lock ;;
+	conf.d/*/mise.*.toml)
+		local env=${1##*/mise.}
+		echo "mise.${env%.toml}.lock"
+		;;
+	dev/mise.toml) echo dev/mise.lock ;;
+	esac
+}
+
+mapfile -t files < <(git ls-files 'config.toml' 'conf.d/*.toml' 'dev/mise.toml')
+for file in "${files[@]}"; do
+	lock=$(lock_for "$file")
+	# One "name<TAB>request<TAB>python" line per tool.
+	while IFS=$'\t' read -r name request python; do
+		[ -n "$name" ] || continue
+		if [[ $name == pypi:* ]] && ! [[ $python =~ ^[0-9]+\.[0-9]+$ ]]; then
+			fail "$file: $name needs its own interpreter, as a minor version: { version = \"latest\", python = \"3.14\" }"
+		fi
+		[ "$request" != latest ] || continue
+		if [ ! -e "$lock" ]; then
+			fail "$file: $name = \"$request\", but $lock doesn't exist (run \`mise -C dev run lock\`)"
+			continue
+		fi
+		locked=$(yq -p toml -o tsv ".tools[\"$name\"][0].version // \"\"" "$lock")
+		if [ "$name" = java ] && ! [[ $request =~ ^temurin-[0-9]+$ ]]; then
+			fail "$file: java = \"$request\" must be a long-term-support line, such as temurin-25"
+		elif [ "$locked" = "$request" ]; then
+			fail "$file: $name = \"$request\" is an exact version: ask for its line, such as \"${request%.*}\", or \"latest\"; the lock pins the version"
+		elif [[ $locked != "$request".* ]]; then
+			fail "$file: $name = \"$request\", but $lock records \"$locked\" (run \`mise -C dev run lock\`)"
+		fi
+	done < <(yq -p toml -o tsv '.tools // {} | to_entries | .[] | [.key, ((.value | select(tag == "!!map") | .version) // .value), ((.value | select(tag == "!!map") | .python) // "")]' "$file")
+done
+exit "$status"

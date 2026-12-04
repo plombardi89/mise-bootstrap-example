@@ -1,0 +1,5 @@
+// Merged into Windows Terminal's settings.json on the test hosts, so
+// Terminal opens test-distro by default.
+{
+	"defaultProfile": "test-distro"
+}

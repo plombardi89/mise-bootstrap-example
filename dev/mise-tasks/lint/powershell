@@ -1,0 +1,42 @@
+#!/usr/bin/env pwsh
+#MISE description="Check PowerShell scripts with PSScriptAnalyzer, and run the Pester tests"
+$ErrorActionPreference = 'Stop'
+$PSStyle.OutputRendering = 'PlainText'
+Set-Location (git rev-parse --show-toplevel)
+
+# The modules come from the PowerShell Gallery rather than mise. They're
+# pinned in dev/psmodules.psd1 and saved inside the repo, so nothing is
+# installed for the user.
+$modules = Import-PowerShellDataFile dev/psmodules.psd1
+$cache = Join-Path (Get-Location).Path 'dev' '.cache' 'psmodules'
+foreach ($name in @('PSScriptAnalyzer', 'Pester')) {
+	$version = $modules[$name]
+	if (-not (Test-Path (Join-Path $cache $name $version))) {
+		New-Item -ItemType Directory -Force -Path $cache | Out-Null
+		Save-PSResource -Name $name -Version $version -Path $cache -Repository PSGallery -TrustRepository -SkipDependencyCheck
+	}
+	Import-Module (Join-Path $cache $name $version "$name.psd1") -Force
+}
+
+$files = @(git ls-files '*.ps1' '*.psm1' '*.psd1')
+if ($files.Count -eq 0) {
+	Write-Output 'No PowerShell scripts to check.'
+	exit 0
+}
+
+$findings = @($files | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Settings dev/PSScriptAnalyzerSettings.psd1 })
+if ($findings.Count -gt 0) {
+	$findings | Format-Table -AutoSize -Property ScriptName, Line, RuleName, Message | Out-String -Width 200 | Write-Output
+	exit 1
+}
+
+$tests = @($files | Where-Object { $_ -like '*.Tests.ps1' })
+if ($tests.Count -eq 0) {
+	Write-Output 'No Pester tests to run.'
+	exit 0
+}
+$config = New-PesterConfiguration
+$config.Run.Path = $tests
+$config.Run.Exit = $true
+$config.Output.Verbosity = 'Detailed'
+Invoke-Pester -Configuration $config

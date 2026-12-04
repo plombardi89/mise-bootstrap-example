@@ -1,0 +1,6 @@
+# The version the update tests switch the test-machine feature's ripgrep to, in a commit of
+# their own. It must differ from the version mise.test-machine.lock records; the
+# tests stop if it doesn't.
+
+[tools]
+ripgrep = "14.1.1"

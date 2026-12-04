@@ -1,0 +1,6 @@
+# The CI test hosts' WSL settings, merged into ~/.wslconfig. Windows Server,
+# which CI runs on, doesn't support networkingMode=mirrored, so unlike a
+# desktop's this leaves it out. The update test changes memory.
+[wsl2]
+memory=8GB
+swap=4GB

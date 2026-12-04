@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+#MISE description="Check that every feature a set names has a config file and a safe name, and that each machine's set is its role's"
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+status=0
+fail() {
+	echo "$1" >&2
+	status=1
+}
+
+# A set's kind is in its name: test-* sets are the tests', linux-*, wsl-* and
+# windows-* sets are roles, and every other set is a machine's.
+declare -A features
+roles=()
+machines=()
+while IFS=$'\t' read -r set list; do
+	features[$set]=$list
+	case $set in
+	test-*) ;;
+	linux-* | wsl-* | windows-*) roles+=("$set") ;;
+	*) machines+=("$set") ;;
+	esac
+done < <(yq -p toml -o tsv '.env_sets | to_entries | .[] | [.key, (.value | join(" "))]' miserc.toml)
+
+# shellcheck disable=SC2016 # $set is a yq variable, so it must not expand.
+while IFS=$'\t' read -r set feature; do
+	# mise ignores a feature that has no config file, so a misspelled name in a
+	# set would quietly leave part of a machine's setup out. A feature is
+	# defined by any topic's conf.d/<topic>/mise.<feature>.toml.
+	if ! compgen -G "conf.d/*/mise.$feature.toml" >/dev/null; then
+		fail "miserc.toml: set $set names $feature, but no conf.d/*/mise.$feature.toml defines it"
+	fi
+	# A machine's features are active in every folder on it, so a project's own
+	# mise.<feature>.toml would load too: no feature may have a name projects
+	# use for their own environments.
+	case $feature in
+	dev | development | test | testing | ci | local | stage | staging | prod | production | preview | qa)
+		fail "miserc.toml: set $set names $feature, which projects use for their own environments; name the feature after its subject"
+		;;
+	esac
+	# A feature named like a set is only a machine's own, in its own set: mise
+	# would take any other for the set.
+	if [ -n "${features[$feature]+set}" ] && ! { [ "$feature" = "$set" ] && [[ " ${machines[*]} " == *" $set "* ]]; }; then
+		fail "miserc.toml: set $set names $feature, which is also a set's name; only a machine's own feature has its set's name"
+	fi
+done < <(yq -p toml -o tsv '.env_sets | to_entries | .[] | .key as $set | .value[] | [$set, .]' miserc.toml)
+
+# mise can't make one set out of another, so a machine's set repeats its
+# role's features, in the same order, and then, for a machine with something
+# of its own, a feature with the machine's own name. This keeps a machine from
+# drifting away from its role.
+role_names=$(printf '%s, ' "${roles[@]}")
+role_names=${role_names%, }
+for machine in "${machines[@]}"; do
+	list=${features[$machine]}
+	role=
+	for candidate in "${roles[@]}"; do
+		case $list in
+		"${features[$candidate]}" | "${features[$candidate]} $machine")
+			role=$candidate
+			break
+			;;
+		esac
+	done
+	if [ -z "$role" ]; then
+		fail "miserc.toml: $machine = [$list] isn't a role's features ($role_names), optionally followed by its own feature, $machine"
+	fi
+done
+exit "$status"

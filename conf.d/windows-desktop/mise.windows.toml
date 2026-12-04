@@ -1,0 +1,10 @@
+# A Windows machine's own desktop settings: the theme, the taskbar and the
+# desktop background, which its own feature asks for in [vars] (the README's
+# "Set a Windows machine's desktop"). Every Windows host loads this, the CI
+# test hosts included; one that sets none of them is left as it is, and
+# doesn't start PowerShell at all. desktop.ps1, beside this file, does the
+# work, and gets only the settings the machine sets, as separate arguments.
+
+[bootstrap.hooks.post-dotfiles]
+description = "Set this machine's theme, taskbar and desktop background, as its [vars] ask"
+run_windows = '''{% if vars.desktop_theme is defined or vars.desktop_taskbar_position is defined or vars.desktop_taskbar_alignment is defined or vars.desktop_wallpaper is defined or vars.desktop_background is defined %}powershell -NoProfile -ExecutionPolicy Bypass -File "{{ mise_config_dir }}\conf.d\windows-desktop\desktop.ps1" -ConfigDir "{{ mise_config_dir }}"{% if vars.desktop_theme is defined %} -Theme "{{ vars.desktop_theme }}"{% endif %}{% if vars.desktop_taskbar_position is defined %} -TaskbarPosition "{{ vars.desktop_taskbar_position }}"{% endif %}{% if vars.desktop_taskbar_alignment is defined %} -TaskbarAlignment "{{ vars.desktop_taskbar_alignment }}"{% endif %}{% if vars.desktop_wallpaper is defined %} -Wallpaper "{{ vars.desktop_wallpaper }}"{% endif %}{% if vars.desktop_background is defined %} -Background "{{ vars.desktop_background }}"{% endif %}{% else %}exit 0{% endif %}'''

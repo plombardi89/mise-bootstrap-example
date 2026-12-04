@@ -1,0 +1,48 @@
+# What every Linux machine gets: command-line tools and the system Python
+# from the distro, passwordless sudo for the user mise runs as, and the SSH
+# client's settings.
+
+# Each package is listed under both package managers; mise skips the one a
+# machine doesn't have. Packages aren't locked: "latest" means any installed
+# version will do, and the distro keeps them up to date.
+[bootstrap.packages]
+"apt:ca-certificates" = "latest"
+"apt:curl" = "latest"
+"apt:gnupg" = "latest"
+"apt:htop" = "latest"
+"apt:jq" = "latest"
+"apt:netcat-openbsd" = "latest"
+"apt:socat" = "latest"
+"apt:tmux" = "latest"
+"apt:unzip" = "latest"
+"apt:zip" = "latest"
+"dnf:ca-certificates" = "latest"
+"dnf:curl" = "latest"
+"dnf:gnupg2" = "latest"
+"dnf:htop" = "latest"
+"dnf:jq" = "latest"
+"dnf:netcat" = "latest"
+"dnf:socat" = "latest"
+"dnf:tmux" = "latest"
+"dnf:unzip" = "latest"
+"dnf:zip" = "latest"
+# The system Python: the distro's python3, kept up to date by the distro and
+# never locked. Python tools get their own interpreters instead (see
+# conf.d/devtools/), so this is only for the shell and for scripts.
+"apt:python3" = "latest"
+"dnf:python3" = "latest"
+
+# A new WSL distro's guest-root.sh writes the same rule before its first
+# bootstrap.
+[bootstrap.files."/etc/sudoers.d/mise-config-nopasswd"]
+template = true
+owner = "root"
+group = "root"
+mode = "0440"
+content = """
+{{ bootstrap.host.user }} ALL=(ALL) NOPASSWD: ALL
+"""
+
+[dotfiles]
+"~/.ssh" = { permissions = "0700" }
+"~/.ssh/config" = { source = "ssh_config", mode = "copy", permissions = "0600" }

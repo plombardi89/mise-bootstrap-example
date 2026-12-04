@@ -1,0 +1,16 @@
+# Settings for every machine, on every platform. Everything else is in
+# conf.d/<topic>/: see miserc.toml for how a machine picks its pieces.
+
+# The first release that retries GitHub's nonstandard status 618 instead of
+# saving its error page as the download.
+min_version = "2026.12.0"
+
+[settings]
+# Every tool must be in a committed lock file, so every machine installs
+# exactly what CI tested.
+locked = true
+
+[settings.self_update]
+# `mise bootstrap --self-update` waits a week before taking a new mise
+# release; CI tries each release long before that.
+minimum_release_age = "7d"

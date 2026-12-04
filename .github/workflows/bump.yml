@@ -1,0 +1,69 @@
+name: Bump
+
+on:
+  # Weekly, on Monday mornings (UTC).
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+# Nothing at the workflow level: the job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: bump
+  cancel-in-progress: false
+
+# bash with pipefail, so a failure anywhere in a pipeline fails the step.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      # To push the bump branch, and open its pull request.
+      contents: write
+      pull-requests: write
+      # To start ci.yml on the bump branch.
+      actions: write
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/dev
+      # mise looks up every tool's newest release, which needs more GitHub
+      # API requests than an anonymous client gets.
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Only mise itself, at its newest release however new, as in CI.
+      - name: Install mise
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 0s
+          install: false
+          cache: false
+      - name: Move every lock, and the workflows' actions, to their newest releases
+        run: mise -C dev run bump
+      - name: Open or update the pull request
+        env:
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Every tool is at its newest release already."
+            exit 0
+          fi
+          git switch -C bump/tools
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "chore: bump the locked tools and the workflows' actions"
+          # The branch only ever holds the latest bump, so this one replaces
+          # the last.
+          git push --force origin bump/tools
+          if [ -z "$(gh pr list --head bump/tools --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base "$BASE" --head bump/tools --title "chore: bump the locked tools and the workflows' actions" \
+              --body "The weekly \`mise -C dev run bump\`: every lock moved to its tools' newest releases, and the workflows' actions to their newest releases at least a week old."
+          fi
+          # A pull request opened with this workflow's token doesn't start
+          # other workflows, so CI is started by hand.
+          gh workflow run ci.yml --ref bump/tools

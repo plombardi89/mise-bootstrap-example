@@ -1,0 +1,25 @@
+# Written by mise from this machine's mise config (conf.d/shell/zshrc). mise
+# replaces changes made here; put machine-specific settings in
+# ~/.config/zsh/conf.d/ or ~/secrets.sh instead.
+
+HIST_STAMPS="yyyy-mm-dd"
+DISABLE_UNTRACKED_FILES_DIRTY="true"
+
+# Snippets that must run before oh-my-zsh, such as zstyles, or a theme or
+# plugin list of a machine's own: the defaults below apply only when no
+# snippet has set them.
+for f in ~/.config/zsh/pre.d/*.zsh(N); do source "$f"; done
+
+export ZSH="$HOME/.local/share/oh-my-zsh"
+ZSH_CUSTOM="$HOME/.local/share/zsh-custom"
+: ${ZSH_THEME=robbyrussell}
+(( ${+plugins} )) || plugins=(git)
+# mise keeps oh-my-zsh up to date, so its own updater stays off.
+zstyle ':omz:update' mode disabled
+[[ -r "$ZSH/oh-my-zsh.sh" ]] && source "$ZSH/oh-my-zsh.sh"
+
+# ~/.zshenv puts ~/.local/bin, where mise lives, on PATH.
+(( $+commands[mise] )) && eval "$(mise activate zsh)"
+
+for f in ~/.config/zsh/conf.d/*.zsh(N); do source "$f"; done
+[[ -r ~/secrets.sh ]] && source ~/secrets.sh

@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+#MISE description="Say which tests a change needs (Linux, Windows, both or none), from the files it touches"
+#USAGE arg "[base]" help="Compare the working copy, uncommitted and new files included, with where it branched from this, such as origin/main. Without it, compare HEAD with its first parent, which is the base of a pull request's merge commit in CI."
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+# --no-renames lists both sides of a rename: the old path matters as much as
+# the new one.
+if [ -n "${usage_base:-}" ]; then
+	base=$(git merge-base "$usage_base" HEAD)
+	files=$({
+		git diff --name-only --no-renames "$base"
+		git ls-files --others --exclude-standard
+	} | sort -u)
+else
+	files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+fi
+
+# Where each feature is used: a set is a Windows host's when one of its
+# features starts with wsl-host (AGENTS.md rule 2), and a Linux machine's
+# otherwise. mise.linux.toml and mise.windows.toml are platform files.
+declare -A used=([linux]=linux [windows]=windows)
+# Read whole, so a failed read stops the task.
+sets=$(yq -p toml -o tsv '.env_sets | to_entries | .[] | [.key, (.value | join(" "))]' miserc.toml)
+while IFS=$'\t' read -r _ list; do
+	kind=linux
+	for feature in $list; do
+		case $feature in wsl-host*) kind=windows ;; esac
+	done
+	for feature in $list; do
+		case ${used[$feature]:-} in
+		"" | "$kind") used[$feature]=$kind ;;
+		*) used[$feature]=both ;;
+		esac
+	done
+done <<<"$sets"
+
+# What a changed file needs: docs need no tests, and a file only Linux or
+# only Windows machines load needs only that platform's. Anything else,
+# including a feature no set names, needs both.
+feature() { echo "${used[$1]:-both}"; }
+needs() {
+	local name
+	case $1 in
+	docs/* | *.md | LICENSE) echo docs ;;
+	dev/linux/*) echo linux ;;
+	dev/windows/* | conf.d/wsl-host/wsl-distro.ps1) echo windows ;;
+	conf.d/*/mise.toml) echo both ;;
+	conf.d/*/mise.*.toml)
+		name=${1##*/mise.}
+		feature "${name%.toml}"
+		;;
+	mise.*.lock)
+		name=${1#mise.}
+		feature "${name%.lock}"
+		;;
+	locks/mise.*/*)
+		name=${1#locks/mise.}
+		feature "${name%%/*}"
+		;;
+	*) echo both ;;
+	esac
+}
+
+linux=false
+windows=false
+while read -r file; do
+	[ -n "$file" ] || continue
+	kind=$(needs "$file")
+	printf '%-8s %s\n' "$kind" "$file"
+	case $kind in
+	linux) linux=true ;;
+	windows) windows=true ;;
+	both) linux=true windows=true ;;
+	esac
+done <<<"$files"
+
+case $linux,$windows in
+true,true) echo "These changes need the Linux and the Windows tests." ;;
+true,false) echo "These changes need the Linux tests only." ;;
+false,true) echo "These changes need the Windows test only." ;;
+*) echo "These changes need no tests." ;;
+esac
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+	printf 'linux=%s\nwindows=%s\n' "$linux" "$windows" >>"$GITHUB_OUTPUT"
+fi

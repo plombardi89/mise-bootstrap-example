@@ -1,0 +1,198 @@
+name: CI
+
+on:
+  pull_request:
+  # Weekly, on Thursdays, between the Monday bumps, whose pull requests run
+  # everything too: so a new mise release that breaks the config usually fails
+  # here before configured machines, which wait 7 days, update to it.
+  schedule:
+    - cron: "17 6 * * 4"
+  # By hand (gh workflow run ci.yml), and from bump.yml, whose pull requests
+  # don't start workflows.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every mise install, on the runners, in the test containers and in the WSL
+# guests, takes the newest release however new it is, so a release that
+# breaks the config can fail here before configured machines take it 7 days
+# later. mise reads the same variable as its tools' minimum release age, which
+# changes nothing here: every tool is locked.
+env:
+  MISE_MINIMUM_RELEASE_AGE: 0s
+
+# bash with pipefail, so a failure anywhere in a pipeline fails the step. The
+# Windows job's steps name their own shell.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/dev
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Only mise itself, at its newest release: the dev tasks install their
+      # own tools.
+      - name: Install mise
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 0s
+          install: false
+          cache: false
+      - name: Lint
+        run: mise -C dev run lint
+
+  locks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/dev
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Only mise itself, at its newest release: the dev tasks install their
+      # own tools.
+      - name: Install mise
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 0s
+          install: false
+          cache: false
+      - name: Check that every lock matches the config
+        run: mise -C dev run lock --check
+
+  # Which tests a pull request needs, from the files it touches
+  # (dev/mise-tasks/ci/changes): none for the docs, only Linux's or only
+  # Windows' for files only those machines load, and both for the rest. A
+  # scheduled or manual run tests everything.
+  changes:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      linux: ${{ steps.changes.outputs.linux }}
+      windows: ${{ steps.changes.outputs.windows }}
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/dev
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The pull request's merge commit, and its first parent: the base.
+          fetch-depth: 2
+      - name: Install mise
+        if: github.event_name == 'pull_request'
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 0s
+          install: false
+          cache: false
+      - name: Find the tests the changes need
+        id: changes
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            mise -C dev run ci:changes
+          else
+            printf 'linux=true\nwindows=true\n' >>"$GITHUB_OUTPUT"
+          fi
+
+  # Every Linux test, in containers, on the newest Fedora release and Ubuntu
+  # LTS: a fresh machine set up with test-linux and updated to a new commit,
+  # the WSL guest's root script, and a new WSL distro's first setup in the
+  # image WSL installs for the family. The same task as `make test` runs for
+  # each.
+  test-linux:
+    needs: changes
+    if: needs.changes.outputs.linux == 'true'
+    name: test (${{ matrix.distro }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/dev
+      # The tests need podman and git, and none of the dev tools.
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+      GITHUB_TOKEN: ${{ github.token }}
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [fedora-45, ubuntu-26.04]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install podman
+        run: |
+          if ! command -v podman >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq podman
+          fi
+          podman --version
+          # The tests install mise inside their own containers.
+          mkdir -p ~/.config/containers
+          printf '[containers]\nenv = ["MISE_MINIMUM_RELEASE_AGE=%s"]\n' "$MISE_MINIMUM_RELEASE_AGE" \
+            > ~/.config/containers/containers.conf
+      - name: Install mise
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 0s
+          install: false
+          cache: false
+      - name: Run every Linux test
+        run: mise -C dev run test:distro "${{ matrix.distro }}"
+
+  # A Windows host with WSL distros from the Ubuntu image, which the
+  # wsl-host feature uses. Windows Server 2025 comes with Windows Terminal and
+  # WSL, so this test host installs neither.
+  test-windows:
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
+    name: test (windows-ubuntu)
+    runs-on: windows-2025
+    timeout-minutes: 10
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      # Passes the release age into the WSL guests, which install their own
+      # mise.
+      WSLENV: MISE_MINIMUM_RELEASE_AGE
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run the Pester tests in Windows PowerShell 5.1
+        shell: powershell
+        run: ./dev/windows/pester.ps1
+      # Without a working WinGet, mise would skip the winget: packages and
+      # the test would pass without testing them.
+      - name: Make sure WinGet works
+        shell: pwsh
+        run: ./dev/windows/winget.ps1
+      - name: Set up a Windows host and its distros, then test them
+        shell: pwsh
+        # It takes about 3 minutes. The limit is under the job's, so a hang
+        # fails this step, and GitHub keeps its log: a job that runs out of
+        # time, or is cancelled, loses the log of the step it was running.
+        timeout-minutes: 8
+        run: ./dev/windows/run.ps1 -Image Ubuntu-26.04
+
+  # The one required check. It passes when every other job passed, or was
+  # skipped because the changes don't need it, so the ruleset doesn't list
+  # the jobs, or change when one is added, renamed or skipped.
+  ci:
+    if: always()
+    needs: [lint, locks, changes, test-linux, test-windows]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Check that every job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          case " $RESULTS " in
+          *" failure "* | *" cancelled "*) exit 1 ;;
+          esac

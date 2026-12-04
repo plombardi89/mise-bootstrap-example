@@ -1,0 +1,13 @@
+# Only for the test machines: one small tool and one file, which the update
+# tests change to check that a machine picks up a later commit, and a Git
+# identity, as conf.d/git/mise.toml asks each copy of this repo to set.
+
+[tools]
+ripgrep = "latest"
+
+[dotfiles]
+"~/.config/test-machine/marker.txt" = { source = "marker.txt", mode = "copy" }
+
+[bootstrap.settings.git.user]
+name = "Test Machine"
+email = "tester@example.invalid"

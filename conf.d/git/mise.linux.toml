@@ -1,0 +1,25 @@
+# Git from the distro, and the GitHub CLI, on every Linux machine.
+# `mise bootstrap --adopt` installs Git on a new machine before it can clone
+# this repo; listing it here keeps it there.
+#
+# A private copy of this repo needs Git to sign in to GitHub, through the
+# GitHub CLI: before a machine's first bootstrap, the README's steps sign in
+# with a gh that mise runs once. The distro's own gh, at /usr/bin/gh, then
+# takes over as Git's credential helper, a path that stays valid when gh is
+# updated.
+
+[bootstrap.packages]
+"apt:gh" = "latest"
+"apt:git" = "latest"
+"dnf:gh" = "latest"
+"dnf:git" = "latest"
+
+# Only once gh is signed in. A WSL distro its host set up adopts the host's
+# checkout instead, and never needs to sign in.
+[bootstrap.hooks.post-packages]
+description = "Make the distro's gh Git's sign-in to GitHub, if gh is signed in"
+run = '''
+if /usr/bin/gh auth status --hostname github.com >/dev/null 2>&1; then
+  /usr/bin/gh auth setup-git --hostname github.com
+fi
+'''

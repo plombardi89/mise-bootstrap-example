@@ -1,0 +1,6 @@
+// Merged into Windows Terminal's settings.json, so Terminal opens ubuntu-dev
+// by default. Terminal names each WSL distro's profile after the distro, and
+// accepts a profile's name here.
+{
+	"defaultProfile": "ubuntu-dev"
+}

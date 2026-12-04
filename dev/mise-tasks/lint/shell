@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#MISE description="Check every shell script with shellcheck, and its formatting with shfmt"
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+# shfmt -f picks out shell scripts by extension or #! line, so new scripts
+# are checked without being listed anywhere.
+mapfile -t scripts < <(git ls-files -z | xargs -0 shfmt -f)
+if ((${#scripts[@]} == 0)); then
+	echo "No shell scripts to check."
+	exit 0
+fi
+shellcheck "${scripts[@]}"
+shfmt -d "${scripts[@]}"

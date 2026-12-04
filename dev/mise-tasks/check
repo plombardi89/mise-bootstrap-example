@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="Run what CI would run for these changes: lint, the locks, and the Linux tests if the changes need them"
+#USAGE arg "[base]" default="origin/main" help="The branch the changes are compared with; git fetch first, so it's current"
+set -euo pipefail
+root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+cd "$root/dev"
+
+# ci:changes says which tests the changes need, in the lines it writes for CI.
+mkdir -p .cache
+result=$PWD/.cache/check-$$
+trap 'rm -f "$result"' EXIT
+GITHUB_OUTPUT=$result mise run ci:changes "${usage_base:-origin/main}"
+linux=$(sed -n 's/^linux=//p' "$result")
+windows=$(sed -n 's/^windows=//p' "$result")
+
+mise run lint ::: lock --check
+if [ "$linux" = true ]; then
+	mise run test:linux
+fi
+echo
+echo "Passed: everything CI runs for these changes that can run here."
+if [ "$windows" = true ]; then
+	echo "They also need the Windows host test, which only CI runs: push, and let CI run test (windows-ubuntu)."
+fi

@@ -1,0 +1,44 @@
+# Every machine: before anything changes, check that the bootstrap selects
+# one of this config's machine sets, for this platform. Otherwise a name that
+# isn't a set would quietly apply only the base config.
+#
+# mise doesn't pass MISE_ENV to hooks, but it renders a hook's command as a
+# template, where mise_env holds the active features (config environments),
+# with sets expanded. A set with a feature starting with wsl-host is a Windows
+# host's; the others are Linux sets. The template stops the bootstrap, with
+# throw(), unless:
+#
+#   1. every feature of a set for this platform is active;
+#   2. every active feature belongs to a set for this platform, so a
+#      misspelled extra one (-E linux-dev,devtols), or another platform's
+#      (-E linux-dev,wsl-host, or a Windows machine's own feature), is
+#      caught. The sets lint checks that every feature of a set has a config
+#      file.
+#
+# A hook in a base mise.toml runs before those in platform and environment
+# files, so this runs before any of them can add a package repository.
+
+[bootstrap.hooks.pre-packages]
+description = "Check that this bootstrap selects one of this config's machine sets"
+run = '''
+{%- set sets = read_toml(path=mise_config_dir ~ "/miserc.toml")["env_sets"] -%}
+{%- set active = mise_env | default(value=[]) -%}
+{%- set windows = os() == "windows" -%}
+{%- set kind = "Windows host" if windows else "Linux" -%}
+{%- set mine = [name for name, features in sets if ([f for f in features if f is starting_with(pat="wsl-host")] | length > 0) == windows] -%}
+{%- set whole = [name for name in mine if [f for f in sets[name] if not f in active] | length == 0] -%}
+{%- set stray = [f for f in active if [n for n in mine if f in sets[n]] | length == 0] -%}
+{%- if not whole or stray -%}
+{%- set listed = [name for name in mine if not name is starting_with(pat="test-")] | sort -%}
+{{ throw(message="this bootstrap doesn't select one of this config's " ~ kind ~ " machine sets.
+  Active features: " ~ ((active | join(sep=", ")) if active else "none") ~ "."
+~ ("
+  Not in any " ~ kind ~ " set: " ~ (stray | join(sep=", ")) ~ "." if stray else "")
+~ ("
+  No whole " ~ kind ~ " set is active." if not whole else "") ~ "
+The " ~ kind ~ " sets in miserc.toml are: " ~ (listed | join(sep=", ")) ~ ".
+Run `mise -E <set> bootstrap --save-env` with this machine's set, adding
+--update if ~/.config/mise is older than the set.") }}
+{%- endif -%}
+exit 0
+'''

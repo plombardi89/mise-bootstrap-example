@@ -1,0 +1,14 @@
+# example-laptop's own feature: what only this machine gets, on top of its
+# role, linux-dev. Its files are in example-laptop/, beside this file.
+# Replace it with your own machine's, or delete it if your machine needs
+# nothing of its own.
+
+# A package only this machine gets.
+[bootstrap.packages]
+"apt:nmap" = "latest"
+"dnf:nmap" = "latest"
+
+# A zsh snippet only this machine gets. zsh reads every file in
+# ~/.config/zsh/conf.d/ after oh-my-zsh.
+[dotfiles]
+"~/.config/zsh/conf.d/example-laptop.zsh" = { source = "example-laptop/example-laptop.zsh", mode = "copy" }

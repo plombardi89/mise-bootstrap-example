@@ -1,0 +1,12 @@
+# Inside a WSL distro, Git reuses the host's sign-ins through Git Credential
+# Manager, which Git for Windows ships in its ucrt64 folder since 2.56. Git
+# runs the value through the shell, so the space in the path is escaped.
+#
+# An older Git for Windows has it in mingw64 instead, so Git in the distro
+# would find no helper. Upgrade it on the host first, with
+# `winget upgrade --id Git.Git --exact`: a host's own winget:Git.Git entry is
+# "latest", which any installed version satisfies, so mise bootstrap won't
+# upgrade it (mise bootstrap --upgrade does).
+
+[bootstrap.settings.git]
+credential.helper = "/mnt/c/Program\\ Files/Git/ucrt64/bin/git-credential-manager.exe"
